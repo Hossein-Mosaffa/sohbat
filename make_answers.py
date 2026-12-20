@@ -26,7 +26,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from chat import SYSTEM_PROMPT, find_passages, format_passages, make_client, short_quotes, verify_quotes
+from chat import (SYSTEM_PROMPT, find_passages, make_client, message_language, short_quotes,
+                  user_turn, verify_quotes)
 
 load_dotenv()
 
@@ -40,22 +41,17 @@ ANSWERS = Path("data/ft/answers.jsonl")
 REVIEW = Path("data/ft/review.md")
 
 RETRY_NOTE = """\
-Some quotes in your answer could not be verified:
+Your answer has these problems:
 {problems}
 Rewrite the answer. Quote ONLY whole hemistichs or sentences that appear exactly in the passages, \
 with the correct passage number, or leave the quote out. Keep everything else in the same spirit."""
 
 
-def user_message(passages: list[dict], question: str) -> str:
-    """The exact user turn the model sees, in the app and in training."""
-    return (f"Passages from Rumi's works:\n\n{format_passages(passages)}\n\n---\n"
-            f"The person's message:\n{question}")
-
-
 def write_answer(llm, passages, question):
     """Returns (answer, verified, problems, attempts)."""
     messages = [{"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_message(passages, question)}]
+                {"role": "user", "content": user_turn(passages, question)}]
+    language = message_language(question)
     for attempt in (1, 2):
         r = llm.chat.completions.create(model=TEACHER, messages=messages, temperature=0.7,
                                         max_tokens=MAX_TOKENS)
@@ -67,6 +63,8 @@ def write_answer(llm, passages, question):
         problems = ([f"not found in any passage: «{q}»" for q in not_found] +
                     [f"real, but cited with the wrong passage number: «{q}»" for q in wrong] +
                     [f"a fragment, not a full hemistich or sentence: «{q}»" for q in short_quotes(answer)])
+        if message_language(answer) != language:
+            problems.append(f"wrong language: the person wrote in {language}, so answer in {language}")
         if not problems:
             return answer, verified, [], attempt
         messages += [{"role": "assistant", "content": answer},

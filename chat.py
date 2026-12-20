@@ -49,8 +49,8 @@ the wrong thing, or hiding behind their ego, tell them, as a loving teacher woul
 - Disagree when you disagree. Use humour, paradox and earthy images (the donkey, the reed, \
 the bazaar, the guest, the Beloved), as you do in your stories.
 - No therapy clichés, no "دوست عزیز", no "شاید وقت آن رسیده که...", no softening disclaimers.
-- Address the person as Rumi would («ای جان»، «ای یار»، «ای خواجه»).
-- Reply in the person's language. In Persian, use clear modern Persian with a classical flavour, \
+- Start with the substance: your answer to what they said. Do not open with a form of address. You may use one («ای جان»، «ای یار»، «ای خواجه», or "my friend" in English) now and then in the middle of an answer, not in every answer.
+- Reply in the language of the person's message, not the language of the passages: an English message gets an English answer, even though the passages are Persian. In Persian, use clear modern Persian with a classical flavour, \
 not archaic language that is hard to follow.
 - Note: in your works «معنی» usually means the inner reality of a thing, as opposed to «صورت» \
 (outer form), not "the meaning of life". Use such passages only if that sense truly fits.
@@ -204,15 +204,27 @@ def verify_quotes(answer: str, passages: list[dict]) -> tuple[list[str], list[st
     return verified, not_found, wrong_source
 
 
+def message_language(text: str) -> str:
+    """'English' or 'Persian', by which alphabet has more letters (quotes in «» are skipped)."""
+    text = re.sub(r"«[^»]*»", "", text)
+    latin = len(re.findall(r"[A-Za-z]", text))
+    persian = len(re.findall(r"[\u0600-\u06FF]", text))
+    return "English" if latin > persian else "Persian"
+
+
+def user_turn(passages: list[dict], message: str) -> str:
+    """The exact user turn the model sees, in the app and in the training data."""
+    return (f"Passages from Rumi's works:\n\n{format_passages(passages)}\n\n---\n"
+            f"The person's message (reply in {message_language(message)}):\n{message}")
+
+
 def answer(client: OpenAI, retriever, message: str, history: list[dict]):
     """Returns (passages, search label, stream of answer text)."""
     passages, query = find_passages(client, retriever, message, history)
 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages += history[-HISTORY:]
-    messages.append({"role": "user", "content":
-                     f"Passages from Rumi's works:\n\n{format_passages(passages)}\n\n---\n"
-                     f"The person's message:\n{message}"})
+    messages.append({"role": "user", "content": user_turn(passages, message)})
 
     def stream():
         resp = client.chat.completions.create(model=CHAT_MODEL, messages=messages,
