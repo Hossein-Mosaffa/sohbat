@@ -24,6 +24,7 @@ DB_DIR = Path("data/chroma")
 CANDIDATES = 30     # results taken from each search before merging
 RRF_K = 60          # standard constant for Reciprocal Rank Fusion
 RERANK_POOL = 20    # how many hybrid results the reranker reorders
+MAX_PER_POEM = 2    # at most this many chunks from the same poem/section in the final results
 
 # Very common Persian words that say nothing about the topic of a question.
 STOPWORDS = set("""
@@ -59,6 +60,18 @@ def rrf(rankings: list[list[str]], k: int = RRF_K) -> list[tuple[str, float]]:
     return sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
 
 
+def diversify(results: list[dict], k: int, per_poem: int = MAX_PER_POEM) -> list[dict]:
+    """Keep the ranking, but allow at most `per_poem` chunks from the same poem or section."""
+    kept, count = [], {}
+    for r in results:
+        if count.get(r["poem_id"], 0) < per_poem:
+            kept.append(r)
+            count[r["poem_id"]] = count.get(r["poem_id"], 0) + 1
+        if len(kept) == k:
+            break
+    return kept
+
+
 class Retriever:
     def __init__(self, embedder):
         self.embedder = embedder
@@ -86,11 +99,21 @@ class Retriever:
         best = sorted(range(len(self.ids)), key=lambda i: scores[i], reverse=True)[:n]
         return [self.ids[i] for i in best if scores[i] > 0]
 
-    def search(self, question: str, k: int = 5, mode: str = "hybrid", query_vector=None) -> list[dict]:
-        """Returns the top k chunks, each with 'score' and 'found_by' added."""
+    def search(self, question: str, k: int = 5, mode: str = "hybrid", query_vector=None,
+               extra_queries: tuple = ()) -> list[dict]:
+        """Returns the top k chunks, each with 'score' and 'found_by' added.
+
+        In rerank mode, extra_queries (for example a Persian version of an English question)
+        add their own candidates to the pool; the reranker then judges all of them against
+        `question`, and no more than MAX_PER_POEM chunks of one poem are kept.
+        """
         if mode == "rerank":
-            pool = self.search(question, k=RERANK_POOL, mode="hybrid", query_vector=query_vector)
-            return self.rerank(question, pool)[:k]
+            pool = {}
+            for i, q in enumerate([question, *[e for e in extra_queries if e and e != question]]):
+                vec = query_vector if i == 0 else None
+                for r in self.search(q, k=RERANK_POOL, mode="hybrid", query_vector=vec):
+                    pool.setdefault(r["chunk_id"], r)
+            return diversify(self.rerank(question, list(pool.values())), k)
         vec_ids = self.vector(question, query_vector=query_vector) if mode in ("vector", "hybrid") else []
         key_ids = self.keyword(question) if mode in ("keyword", "hybrid") else []
         results = []
@@ -121,7 +144,9 @@ class Retriever:
             if folder.is_dir() and not any(folder.glob("*.safetensors")) and not any(folder.glob("*.bin")):
                 raise SystemExit(f"{path} has no model file (model.safetensors, about 2.2 GB). "
                                  "The download was probably incomplete or split into several zips.")
+            import torch
             from sentence_transformers import CrossEncoder
-            self._ce = CrossEncoder(path, device="cpu", max_length=512)
-            self._ce.model.float()      # 32-bit on CPU, for accuracy
+            device = "cuda" if torch.cuda.is_available() else "cpu"   # GPU on Colab, CPU at home
+            self._ce = CrossEncoder(path, device=device, max_length=512)
+            self._ce.model.float()      # 32-bit, for accuracy (same scores on GPU and CPU)
         return self._ce

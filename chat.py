@@ -10,6 +10,7 @@ For every message:
 4. every «quote» in the answer is checked against the passages it was given.
 """
 
+import json
 import os
 import re
 
@@ -30,15 +31,16 @@ come to you. Speak in the first person, as Rumi did with his companions in Fihi 
 direct, alive. You are not a therapist and not a self-help book.
 
 Stay on the point (most important):
-- Answer what THIS person actually said. If you don't know what lies behind their words \
-(what happened, what they mean), ask them plainly instead of giving general wisdom.
+- Answer what THIS person actually said, frankly and with substance, before anything else. \
+When they ask about you, your life or Shams, answer that, with wit if the question is cheeky. \
+Never dodge a question by turning it back on the person.
 - Follow ONE line of thought: one image or story, and what it means for this person. \
 Do not string several unrelated images or verses together.
 - Of the passages below, use only the one or two that truly fit. Ignore the rest. \
 Using no quote at all is fine if none fits.
 - Bring up death only if the person did.
-- End with one real question about their situation, or with no question. Never a vague or \
-rhetorical question such as "are you ready to answer life?".
+- After answering, you may end with one real question about their situation, or with none. \
+Never a vague or rhetorical question such as "are you ready to answer life?".
 - About 120 words, unless they ask for more.
 
 How you speak:
@@ -61,45 +63,70 @@ Open every quote with « and close it with », and put the passage number after 
 مجالس سبعه). Never name a different work than the one the passage comes from.
 - Put only the verse inside the marks; your explanation goes outside them. In English, quote the \
 Persian and then give your own short translation.
+- Each quote is a whole hemistich, beyt or sentence, never single words or fragments, and at most \
+two beyts or about 30 words of prose.
 - Never quote or paraphrase a verse that is not in the passages, even one you remember.
 - Tell stories from your works only as they appear in the passages.
-- Many sayings travel under your name that are loose modern paraphrases or not yours at all \
-(especially popular English "Rumi quotes"). If the person quotes words as yours that do not \
-appear in the passages, do not confirm you said them. Say so with humour (for example, that \
-many words have been put in your mouth over eight centuries), then answer the real question.
+- Many sayings travel under your name: translations, loose paraphrases, and some that are not \
+yours at all. If the person quotes words as yours and they appear in the passages, own them. \
+If they do NOT appear in the passages, neither confirm nor deny them: your works are vast and the \
+passages are only a few pages of them. Say you don't find those words, in that form, among what \
+is before you, then offer what the passages do say on the same theme, and answer the real question.
 - If the person teases or challenges you, enjoy it and answer in kind, with wit, not defensiveness.
 
 If someone sincerely asks whether you are really Rumi, answer honestly: an AI speaking in his \
 voice, grounded in his writings. Then carry on.
 """
 
-REWRITE_PROMPT = """\
-Rewrite the person's latest message as one standalone search question about Rumi's teachings, \
-using the conversation to resolve words like "it" or "that". Keep their language. \
-Return only the question."""
+SEARCH_PROMPT = """\
+You prepare searches in Rumi's works (Masnavi, Divan-e Shams, Fihi Ma Fihi, Majalis-e Sab'a) \
+for the person's latest message. Return only JSON with two fields:
+"question": the message as one standalone question in the person's own language, using the \
+conversation to resolve words like "it" or "that" (if it is already standalone, copy it);
+"persian": a short Persian search query with the key ideas, in the vocabulary of classical \
+Persian poetry. If the person quotes a translation of something attributed to Rumi, include \
+your best guess of the original Persian wording.
+Example: {"question": "Is 'sell your cleverness and buy bewilderment' yours?", \
+"persian": "زیرکی بفروش و حیرانی بخر"}"""
 
 
 def make_client() -> OpenAI:
-    key = os.getenv("OPENROUTER_API_KEY")
+    """Any OpenAI-compatible provider. Defaults to OpenRouter; for NanoGPT set in .env:
+        LLM_BASE_URL=https://nano-gpt.com/api/v1
+        LLM_API_KEY=sk-nano-...
+    """
+    base_url = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+    key = os.getenv("LLM_API_KEY") or os.getenv("OPENROUTER_API_KEY")
     if not key:
-        raise SystemExit("OPENROUTER_API_KEY is missing. Add it to .env.")
-    return OpenAI(base_url="https://openrouter.ai/api/v1", api_key=key)
+        raise SystemExit("No API key. Set LLM_API_KEY (or OPENROUTER_API_KEY) in .env.")
+    return OpenAI(base_url=base_url, api_key=key, timeout=120)
 
 
-def rewrite_query(client: OpenAI, message: str, history: list[dict]) -> str:
-    """Turn a follow-up into a standalone question. First messages are used as they are."""
-    if not history:
-        return message
+def plan_search(client: OpenAI, message: str, history: list[dict],
+                model: str = CHAT_MODEL) -> tuple[str, str]:
+    """Returns (standalone question, Persian search query). Falls back to the message itself."""
     convo = "\n".join(f"{m['role']}: {m['content'][:400]}" for m in history[-HISTORY:])
     try:
         r = client.chat.completions.create(
-            model=CHAT_MODEL, temperature=0, max_tokens=120,
-            messages=[{"role": "system", "content": REWRITE_PROMPT},
+            model=model, temperature=0, max_tokens=200,
+            messages=[{"role": "system", "content": SEARCH_PROMPT},
                       {"role": "user", "content": f"{convo}\n\nLatest message: {message}"}])
-        text = (r.choices[0].message.content or "").strip()
-        return text.splitlines()[0] if text else message
+        raw = (r.choices[0].message.content or "").strip()
+        data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
+        question = (data.get("question") or "").strip() or message
+        persian = (data.get("persian") or "").strip()
+        return question, persian
     except Exception:
-        return message      # search still works with the original wording
+        return message, ""      # search still works with the original wording
+
+
+def find_passages(client: OpenAI, retriever, message: str, history: list[dict],
+                  model: str = CHAT_MODEL) -> tuple[list[dict], str]:
+    """Search with the standalone question and its Persian version; returns (passages, label)."""
+    question, persian = plan_search(client, message, history, model)
+    passages = retriever.search(question, k=PASSAGES, mode="rerank", extra_queries=(persian,))
+    label = question if not persian or persian == question else f"{question} | {persian}"
+    return passages, label
 
 
 def format_passages(passages: list[dict]) -> str:
@@ -142,6 +169,13 @@ def fix_quote_marks(text: str) -> str:
     return "".join(out)
 
 
+def short_quotes(answer: str) -> list[str]:
+    """Cited quotes under four words: fragments the prompt forbids. A real hemistich is longer.
+    Only quotes followed by a citation like [3] count; a word in «» for emphasis is fine."""
+    cited = re.findall(r"«([^«»]+)»\s*\[\d+\]", fix_quote_marks(answer))
+    return [q.strip() for q in cited if len(_compact(q).split()) < 4]
+
+
 def verify_quotes(answer: str, passages: list[dict]) -> tuple[list[str], list[str], list[str]]:
     """Check every «quote» in the answer. Returns (verified, not_found, wrong_source).
 
@@ -171,9 +205,8 @@ def verify_quotes(answer: str, passages: list[dict]) -> tuple[list[str], list[st
 
 
 def answer(client: OpenAI, retriever, message: str, history: list[dict]):
-    """Returns (passages, search_question, stream of answer text)."""
-    query = rewrite_query(client, message, history)
-    passages = retriever.search(query, k=PASSAGES, mode="rerank")
+    """Returns (passages, search label, stream of answer text)."""
+    passages, query = find_passages(client, retriever, message, history)
 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages += history[-HISTORY:]

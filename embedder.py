@@ -40,9 +40,11 @@ class LocalEmbedder:
         except ImportError:
             raise SystemExit("For local embeddings, first run: uv add sentence-transformers")
         self.model = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
-        self.st = SentenceTransformer(self.model, device="cpu")
+        import torch
+        device = "cuda" if torch.cuda.is_available() else "cpu"     # GPU on Colab, CPU at home
+        self.st = SentenceTransformer(self.model, device=device)
         # A model saved in 16-bit (as Colab does for speed) loses precision on a CPU,
-        # which changes the question vectors. Always compute in normal 32-bit here.
+        # which changes the question vectors. Always compute in normal 32-bit.
         self.st.float()
 
     def embed(self, texts, is_query=False):
