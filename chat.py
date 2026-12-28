@@ -186,7 +186,8 @@ def verify_quotes(answer: str, passages: list[dict]) -> tuple[list[str], list[st
     A quote with a hemistich separator ("/") is checked half by half, since the model
     may quote one half or both. Very short quotes (under 3 words) are ignored.
     """
-    texts = [_compact(p["text"]) for p in passages]
+    # padded with spaces so a quote only matches whole words («او» must not match inside «کاو»)
+    texts = [f" {_compact(p['text'])} " for p in passages]
     everything = " ".join(texts)
     verified, not_found, wrong_source = [], [], []
     pattern = r"«([^«»]+)»((?:\s*\[\d+\])*)"
@@ -194,6 +195,7 @@ def verify_quotes(answer: str, passages: list[dict]) -> tuple[list[str], list[st
         halves = [h for h in (_compact(x) for x in quote.split("/")) if h]
         if sum(len(h.split()) for h in halves) < 3:
             continue
+        halves = [f" {h} " for h in halves]
         cited = [int(n) for n in re.findall(r"\d+", cites) if 1 <= int(n) <= len(passages)]
         if not all(h in everything for h in halves):
             not_found.append(quote.strip())
