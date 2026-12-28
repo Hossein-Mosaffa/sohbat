@@ -1,0 +1,9 @@
+transformers>=4.51
+peft
+accelerate
+sentence-transformers
+chromadb
+rank_bm25
+numpy
+python-dotenv
+openai
