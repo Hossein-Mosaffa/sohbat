@@ -1,5 +1,11 @@
 # صحبت · Sohbat
 
+[![Try it on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Space-yellow)](https://huggingface.co/spaces/Hossein-Mosaffa/sohbat)
+[![Model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Qwen3--14B%20LoRA-blue)](https://huggingface.co/Hossein-Mosaffa/sohbat-qwen3-14b-lora)
+[![Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-Rumi%20conversations-orange)](https://huggingface.co/datasets/Hossein-Mosaffa/sohbat-rumi-conversations)
+
+**[Try it live](https://huggingface.co/spaces/Hossein-Mosaffa/sohbat)**: the fine-tuned model answering from Rumi's works, free in your browser. Each question uses about half a minute of your free daily GPU time on Hugging Face.
+
 **Talk with Rumi.** Sohbat is a conversational AI that speaks in the voice of Jalal al-Din Rumi (Mowlana), grounded in his actual writings: the Masnavi, Divan-e Shams, Fihi Ma Fihi and Majalis-e Sab'a. Ask it about love, loss, fear, meaning or death, in Persian or English, and it answers as Rumi would, quoting his real verses with links to the source on [Ganjoor](https://ganjoor.net).
 
 Many "Rumi quotes" online are loose paraphrases or simply invented. Sohbat's core rule is that **it never invents a quote**: every verse it cites is retrieved from Rumi's works and automatically checked, word for word, against the exact source it cites.
@@ -163,6 +169,10 @@ Fine-tuning and comparison
   finetune/baseline_hf.py     the untrained model answers the same questions, for comparison
   finetune_on_colab.ipynb     QLoRA training on a free Colab T4
   baseline_on_colab.ipynb     the baseline run on Colab
+
+Live demo (Hugging Face Space, ZeroGPU)
+  space/app.py                search + the fine-tuned model, no external API
+  space/deploy_space.ipynb    collects the code and data and uploads the Space
 ```
 
 ## Setup
@@ -239,4 +249,3 @@ The database, the index, the models (about 4 GB) and the fine-tuning data are no
 
 Texts from [Ganjoor](https://ganjoor.net), the open archive of classical Persian poetry. Agent: DeepSeek V3.2 with tool calling; editor: OpenAI GPT-6 Luna. Training answers written by [DeepSeek V3.2](https://huggingface.co/deepseek-ai) (MIT licence); fine-tuned model [Qwen3-14B](https://huggingface.co/Qwen/Qwen3-14B) (Apache 2.0). Models: [BGE-M3](https://huggingface.co/BAAI/bge-m3) and [BGE-Reranker-v2-M3](https://huggingface.co/BAAI/bge-reranker-v2-m3) by BAAI; chat model through [OpenRouter](https://openrouter.ai).
 
-Built as part of the *AI Engineer Core Track: LLM Engineering, RAG, QLoRA and Agents* course.
