@@ -51,7 +51,9 @@ ce = retriever._ce
 # ---- the fine-tuned model: base + LoRA adapter, merged for speed ---------------------------
 tokenizer = AutoTokenizer.from_pretrained(ADAPTER, token=TOKEN)
 base = AutoModelForCausalLM.from_pretrained(BASE_MODEL, dtype=torch.bfloat16)
-model = PeftModel.from_pretrained(base, ADAPTER, token=TOKEN).merge_and_unload()
+# torch_device="cpu": on ZeroGPU there is no real GPU at startup, so the adapter file must be read
+# on the CPU; the merged model is moved to the GPU on the next line, as ZeroGPU expects.
+model = PeftModel.from_pretrained(base, ADAPTER, token=TOKEN, torch_device="cpu").merge_and_unload()
 model.to("cuda")
 model.eval()
 
