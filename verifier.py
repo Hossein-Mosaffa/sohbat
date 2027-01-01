@@ -36,8 +36,9 @@ source.
 
 1. ON POINT: it answers what the person actually said or asked, following one line of thought. \
 Dodging the question, answering a different one, or stringing together unrelated verses is a \
-problem. If the person asked for the previous answer to be redone (simpler, shorter, frank), \
-the answer must BE that new version: only agreeing to change, or describing the change, is a \
+problem. A short message about HOW to answer ("simpler", "shorter", "more frank") asks for the \
+previous answer to be redone: the answer must BE that new version, on the previous question's \
+theme. Only agreeing to change, or treating "simplicity" or "frankness" as the new topic, is a \
 problem.
 2. FAITHFUL: every story, image or claim it attributes to Rumi's works matches the passages \
 the writer read (all shown below), whether or not the answer cites them. Telling any event of \
@@ -101,13 +102,17 @@ def code_problems(turn: Turn, message: str) -> list[str]:
 
 
 def editor_problems(client, turn: Turn, message: str, model: str = VERIFIER_MODEL,
-                    earlier: list[str] = ()) -> list[str]:
+                    earlier: list[str] = (), history: list[dict] = ()) -> list[str]:
     """Ask the editor model for the problems only a reader can see. `earlier` are the notes of
     earlier reviews of this answer, so the editor does not contradict itself."""
     passages = "\n\n".join(f"[{n}] {p['path']}\n{p['text']}"
                            for n, p in enumerate(turn.shelf, 1)) or "(nothing was read)"
     lookups = "\n".join(turn.trace) or "(none)"
-    content = (f"The person's message:\n{message}\n\nThe lookups the writer made:\n{lookups}\n\n"
+    before = ""
+    if len(history) >= 2:           # the last question and answer, to judge follow-ups
+        before = (f"The previous exchange:\nPerson: {history[-2]['content'][:1500]}\n"
+                  f"Rumi: {history[-1]['content'][:1500]}\n\n")
+    content = (f"{before}The person's message:\n{message}\n\nThe lookups the writer made:\n{lookups}\n\n"
                f"Everything the writer read:\n{passages}\n\nThe answer:\n{turn.answer}")
     if earlier:
         content += ("\n\nYour notes on an earlier version, which the writer has tried to fix. "
@@ -133,9 +138,10 @@ def editor_problems(client, turn: Turn, message: str, model: str = VERIFIER_MODE
         return [] if "json" in type(e).__name__.lower() else [f"(editor unavailable: {e})"]
 
 
-def review(client, turn: Turn, message: str, earlier: list[str] = ()) -> list[str]:
+def review(client, turn: Turn, message: str, earlier: list[str] = (),
+           history: list[dict] = ()) -> list[str]:
     problems = code_problems(turn, message)
-    for p in editor_problems(client, turn, message, earlier=earlier):
+    for p in editor_problems(client, turn, message, earlier=earlier, history=history):
         if p.startswith("(editor unavailable"):
             turn.trace.append(p)          # shown, but not sent to the writer as a problem
         else:
@@ -149,7 +155,7 @@ def answer_with_review(client, library, message: str, history: list[dict],
     turn = run_agent(client, library, message, history, on_step=on_step)
     for attempt in range(max_rewrites + 1):
         earlier = [p for notes in turn.reviews for p in notes]
-        problems = review(client, turn, message, earlier)
+        problems = review(client, turn, message, earlier, history)
         turn.reviews.append(problems)
         if not problems or attempt == max_rewrites:
             return turn
