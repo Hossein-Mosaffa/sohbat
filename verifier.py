@@ -17,7 +17,7 @@ import json
 import os
 import re
 
-from agent import AGENT_MODEL, Turn, agent_loop, check, run_agent
+from agent import AGENT_MODEL, Turn, agent_loop, check, reply_language, resolve_follow_up, run_agent
 from chat import fix_quote_marks, message_language
 from library import compact
 
@@ -95,7 +95,7 @@ def code_problems(turn: Turn, message: str) -> list[str]:
         if len(q.split()) >= 4 and compact(q) not in said:
             problems.append(f"«{' '.join(q.split()[:8])}» has no number. Put the number of the "
                             "passage it comes from right after the closing », like [3].")
-    want = message_language(message)
+    want = reply_language(message)
     if message_language(turn.answer) != want:
         problems.append(f"The person wrote in {want}. Answer in {want}.")
     return problems
@@ -152,6 +152,7 @@ def review(client, turn: Turn, message: str, earlier: list[str] = (),
 def answer_with_review(client, library, message: str, history: list[dict],
                        max_rewrites: int = MAX_REWRITES, on_step=None) -> Turn:
     """The Rumi agent answers, the Verifier reviews, and the answer is rewritten if needed."""
+    message = resolve_follow_up(message, history)      # "be simpler" -> redo the last question
     turn = run_agent(client, library, message, history, on_step=on_step)
     for attempt in range(max_rewrites + 1):
         earlier = [p for notes in turn.reviews for p in notes]

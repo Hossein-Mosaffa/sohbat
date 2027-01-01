@@ -16,8 +16,8 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from chat import (DISCLOSURE, SYSTEM_PROMPT, fix_quote_marks, make_client, short_quotes,
-                  verify_quotes)
+from chat import (DISCLOSURE, SYSTEM_PROMPT, fix_quote_marks, make_client, message_language,
+                  short_quotes, verify_quotes)
 from library import TOOLS, Library
 
 AGENT_MODEL = os.getenv("AGENT_MODEL") or os.getenv("TEACHER_MODEL") or "deepseek/deepseek-v3.2"
@@ -69,6 +69,37 @@ own short translation.
 If someone sincerely asks whether you are really Rumi, answer honestly: an AI speaking in his \
 voice, grounded in his writings. Then carry on.
 """
+
+
+# A short message about HOW to answer, not WHAT: "simpler", "be franker", "کوتاه‌تر بگو", ...
+STYLE_REQUEST = re.compile(
+    r"\b(simpl|short|brief|frank|blunt|plain|clear|easier|again|in english|in persian|in farsi)\w*"
+    r"|ساده|کوتاه|رک|صریح|خلاصه|دوباره|روشن‌تر|راحت‌تر|به انگلیسی|به فارسی", re.I)
+REPLY_IN = re.compile(r"\(reply in (English|Persian)\)")
+
+
+def resolve_follow_up(message: str, history: list[dict]) -> str:
+    """Models tend to treat "be simpler" as a new topic and preach about simplicity. So a short
+    style request becomes an explicit instruction to answer the previous question again."""
+    previous = [m["content"] for m in history if m["role"] == "user"]
+    if not previous or len(message.split()) > 8 or not STYLE_REQUEST.search(message) \
+            or REPLY_IN.search(message):
+        return message
+    if re.search(r"english|انگلیسی", message, re.I):
+        lang = "English"
+    elif re.search(r"persian|farsi|فارسی", message, re.I):
+        lang = "Persian"
+    else:
+        lang = message_language(previous[-1])
+    return (f"{message}\n\n(This asks you to redo your previous answer, not to talk about style. "
+            f"My previous question was: «{previous[-1]}». Answer it again now, in the way I just "
+            f"asked, with new searches.) (reply in {lang})")
+
+
+def reply_language(message: str) -> str:
+    """The language the answer must be in: an explicit (reply in ...) wins."""
+    found = REPLY_IN.search(message)
+    return found.group(1) if found else message_language(message)
 
 
 @dataclass
@@ -176,6 +207,7 @@ def run_agent(client, library: Library, message: str, history: list[dict],
     """Let the agent research and answer one message. on_step(line) is called for each tool
     call, so a caller can show progress live."""
     library.new_turn()
+    message = resolve_follow_up(message, history)
     messages = [{"role": "system", "content": AGENT_PROMPT}, *history[-HISTORY:],
                 {"role": "user", "content": message}]
     trace: list[str] = []

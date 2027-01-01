@@ -233,7 +233,9 @@ def build_demo(retriever, client):
                     additional_inputs=[mode],
                     additional_outputs=[sources],
                     examples=[[e, AGENT] for e in EXAMPLES],
-                    cache_examples=False,   # every visitor gets a fresh answer (and the side
+                    cache_examples=False,
+                    api_visibility="private",   # only the web page can chat: no scripts using
+                                                # the Space (and your API credit) as a free LLM   # every visitor gets a fresh answer (and the side
                                             # panel cannot be cached on Hugging Face Spaces)
                 )
             with gr.Column(scale=2):
