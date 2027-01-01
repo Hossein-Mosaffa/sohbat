@@ -90,7 +90,7 @@ def resolve_follow_up(message: str, history: list[dict]) -> str:
     elif re.search(r"persian|farsi|فارسی", message, re.I):
         lang = "Persian"
     else:
-        lang = message_language(previous[-1])
+        lang = message_language(message)        # the language the person just wrote in
     return (f"{message}\n\n(This asks you to redo your previous answer, not to talk about style. "
             f"My previous question was: «{previous[-1]}». Answer it again now, in the way I just "
             f"asked, with new searches.) (reply in {lang})")
