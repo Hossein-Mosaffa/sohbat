@@ -9,6 +9,7 @@ Two engines, chosen above the chat:
 - Fixed pipeline (Week 5): one reranked search, 5 passages, a streamed answer, quote check.
 """
 
+import contextvars
 import html
 import os
 import queue
@@ -158,7 +159,9 @@ def make_respond(retriever, client):
             finally:
                 steps.put(None)
 
-        threading.Thread(target=work, daemon=True).start()
+        # copy_context: the worker thread keeps this request's context (on Hugging Face ZeroGPU,
+        # GPU time is counted per visitor through it)
+        threading.Thread(target=contextvars.copy_context().run, args=(work,), daemon=True).start()
         seen = []
         while (line := steps.get()) is not None:
             seen.append(line)
