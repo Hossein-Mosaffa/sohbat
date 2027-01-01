@@ -21,7 +21,8 @@ os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")   # don't send usage 
 import gradio as gr  # noqa: E402
 
 from agent import AGENT_MODEL  # noqa: E402
-from chat import CHAT_MODEL, answer, fix_quote_marks, make_client, verify_quotes  # noqa: E402
+from chat import (CHAT_MODEL, answer, fix_quote_marks, make_client, message_language,  # noqa: E402
+                  verify_quotes)
 from library import Library  # noqa: E402
 from verifier import VERIFIER_MODEL, answer_with_review  # noqa: E402
 
@@ -54,6 +55,7 @@ CSS = """
 
 /* Each paragraph takes its direction from its first letter:
    Persian paragraphs right-to-left, English ones left-to-right. */
+#chat blockquote { margin: 0.4em 0; }
 #chat p, #chat li, #chat blockquote, #chat h1, #chat h2, #chat h3,
 #msg textarea {
     unicode-bidi: plaintext;
@@ -70,7 +72,20 @@ def for_display(text: str) -> str:
     round) is laid out as its own unit and doesn't scramble the punctuation around it.
     """
     text = fix_quote_marks(text)
-    return re.sub(r"«[^«»]*»", lambda m: f"\u2068{m.group(0)}\u2069", text)
+    if message_language(text) == "English":
+        # A Persian verse that wraps inside an English sentence cannot be laid out cleanly, so
+        # each one gets its own line (a block quote), read right to left with its number.
+        text = PERSIAN_QUOTE.sub(lambda m: f"\n\n> {m.group(1)}\n\n", text)
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    # isolate the quotes that stay inside a sentence; a verse alone on its line needs no
+    # isolate (it would hide the Persian, and the line would be laid out left to right)
+    return "\n".join(line if line.startswith("> ") else
+                     re.sub(r"«[^«»]*»", lambda m: f"\u2068{m.group(0)}\u2069", line)
+                     for line in text.split("\n"))
+
+
+# a «quote» with Persian letters in it, with its [n] if it has one
+PERSIAN_QUOTE = re.compile(r"[ \t]*(«[^«»]*[\u0600-\u06FF][^«»]*»(?:\s*\[[0-9۰-۹]+\])?)[ \t]*")
 
 
 def sources_markdown(passages, verified, not_found, wrong_source, query, message) -> str:

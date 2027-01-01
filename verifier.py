@@ -36,6 +36,8 @@ source.
 
 1. ON POINT: it answers what the person actually said or asked, following one line of thought. \
 Dodging the question, answering a different one, or stringing together unrelated verses is a \
+problem. If the person asked for the previous answer to be redone (simpler, shorter, frank), \
+the answer must BE that new version: only agreeing to change, or describing the change, is a \
 problem.
 2. FAITHFUL: every story, image or claim it attributes to Rumi's works matches the passages \
 the writer read (all shown below), whether or not the answer cites them. Telling any event of \
