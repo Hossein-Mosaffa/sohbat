@@ -187,7 +187,8 @@ def verify_quotes(answer: str, passages: list[dict]) -> tuple[list[str], list[st
     may quote one half or both. Very short quotes (under 3 words) are ignored.
     """
     # padded with spaces so a quote only matches whole words («او» must not match inside «کاو»)
-    texts = [f" {_compact(p['text'])} " for p in passages]
+    # the section title is searched too: Masnavi headings are Rumi's own prose
+    texts = [f" {_compact(p['path'].split(' > ')[-1])} {_compact(p['text'])} " for p in passages]
     everything = " ".join(texts)
     verified, not_found, wrong_source = [], [], []
     pattern = r"«([^«»]+)»((?:\s*\[\d+\])*)"

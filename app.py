@@ -218,6 +218,8 @@ def build_demo(retriever, client):
                     additional_inputs=[mode],
                     additional_outputs=[sources],
                     examples=[[e, AGENT] for e in EXAMPLES],
+                    cache_examples=False,   # every visitor gets a fresh answer (and the side
+                                            # panel cannot be cached on Hugging Face Spaces)
                 )
             with gr.Column(scale=2):
                 gr.Markdown("<div dir='rtl'><b>پشت صحنه</b></div>")
